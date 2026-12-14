@@ -71,6 +71,7 @@ Core rules:
 - Net managers store the call sign used on the net date: `nets.operatorCallSign`. Counts and groupings use `operatorId`, never call sign text.
 - Ownership checks use the operator → user link, never call sign text.
 - Registration creates an unverified operator (`callSignVerified = false`) and a `registration` request. Certificate download as attendee owner and the OIDC `verified` claim need a verified operator.
+- On registration reject, the user loses the call sign: the period is deleted, branch memberships are deleted, and the operator is unlinked (`userId = null`). The user has no operator until they enter a new call sign, which creates a new `registration` request.
 - Approving a `renewal` or `historical` request transfers the unlinked operator's records in the range to the person operator (attendees, managed nets, and for renewals also schedulers, equipment and branch memberships), then deletes the unlinked operator if nothing references it.
 
 Changed responses:
@@ -86,17 +87,17 @@ Types:
 
 User routes (cookie auth; `GET /me/call-signs` also works without a call sign):
 - `GET /api/user/me/call-signs` → `{ periods: Period[], requests: CallSignRequest[] }`. `requests` holds the 10 most recent.
-- `GET /api/user/me/call-sign-requests/preview?type=renewal|historical&callSign=&from=&to=` → `{ recordCount, firstDate, lastDate, conflict }`. `to` omitted means open-ended. `firstDate` and `lastDate` ignore the range and are used to prefill dates.
-- `POST /api/user/me/call-sign-requests`
+- `GET /api/user/me/call-sign-requests/preview?type=renewal|historical&callSign=&from=&to=` → `{ recordCount, firstDate, lastDate, conflict }`. `from` is required. `to` is omitted for open-ended ranges; `renewal` ignores `to` and is always open-ended. `firstDate` and `lastDate` ignore the range and are used to prefill dates.
+- `POST /api/user/me/call-sign-requests` → `201` with the created `CallSignRequest`. All validation errors on this route are 400.
   - Renewal body: `{ type: 'renewal', callSign, oldValidTo, newValidFrom }`.
   - Historical body: `{ type: 'historical', callSign, validFrom, validTo }`.
-  - Returns the created `CallSignRequest`.
-- `DELETE /api/user/me/call-sign-requests/:id` cancels a pending request. Only `renewal` and `historical` requests can be cancelled; any other request, including a `registration` request, returns `404 error.notFound`.
+- `DELETE /api/user/me/call-sign-requests/:id` → `200` with the cancelled request. It cancels a pending request. Only `renewal` and `historical` requests can be cancelled; any other request, including a `registration` request, returns `404 error.notFound`.
 
 Approver routes (`PortalOrBranchLeaderGuard`; a request outside the caller's scope returns `404 error.notFound`):
+- Scope (D9): `SUPER_ADMIN`, or an approved branch `ADMIN` or `PRESIDENT` of a branch where the requester's operator has a pending or approved membership. A request with no such branch is visible only to super admins.
 - `GET /api/auth/admin/pending-requests` gains `callSignRequests: AdminCallSignRequest[]`. `GET /api/auth/admin/pending-requests/count` adds them to `total`.
 - `POST /api/call-sign-requests/:id/approve` → `200` with the request. `409 error.callSignRequestConflict` when a conflict exists; `400 error.callSignRequestNotPending` when not pending.
-- `POST /api/call-sign-requests/:id/reject` with `{ reason?: string }` → `200` with the request.
+- `POST /api/call-sign-requests/:id/reject` with `{ reason?: string }` → `200` with the request. `400 error.callSignRequestNotPending` when not pending.
 
 Error keys (both locales in the UI):
 - `error.callSignFutureDate`
@@ -106,12 +107,14 @@ Error keys (both locales in the UI):
 - `error.callSignRequestConflict` (409)
 - `error.callSignRequestNotPending` (400)
 - `error.callSignPeriodOverlap`: a historical range overlaps the person's own periods
+- `error.callSignPlainOnly`: the call sign is not a plain call sign (create, 400)
+- `error.callSignUsedByBranch`: the call sign is a branch call sign (create, 400)
 
 Implementation decisions (orchestrator, recorded during implementation):
 - **(a)** Extra error key `error.callSignPeriodOverlap` (above). `error.callSignRequestPending` is 400.
 - **(b)** Only `renewal` and `historical` requests can be cancelled. `DELETE` on a `registration` request returns 404.
 - **(c)** D15 clarified: the DMR ID moves to the person only when the unlinked operator is deleted in the transfer.
-- **(d)** D4 clarified: a registration period starts the day after the latest closed period of another operator for that call sign (null if there is none). On registration reject, a duplicate unlinked operator with the same call sign is merged into the unlinked one.
+- **(d)** D4 clarified: a registration period starts the day after the latest closed period of another operator for that call sign (null if there is none). On registration reject, a duplicate unlinked operator with the same call sign is merged into the rejected operator before it is unlinked.
 
 ## Internationalization
 
