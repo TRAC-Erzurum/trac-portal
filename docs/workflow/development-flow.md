@@ -24,10 +24,10 @@ How work moves from an idea to production in the TRAC Portal program.
 
 When a feature changes both API and UI:
 
-1. Plan in one root issue with a sub-task per repo.
-2. **API first:** implement and merge the API change, keeping the old UI working.
-3. **UI second:** consume the new API, merge.
-4. **Root bump:** move both submodule pointers in a root PR (or one per repo, if they land separately).
+1. **Contract in the issue:** plan in one root issue with a sub-task per repo. Write the API contract (routes, request/response shape, error codes, roles, i18n keys) in the issue before work starts.
+2. **Parallel PRs:** develop the API and UI PRs in parallel against that contract. Merge order is free. The UI may stub or mock against the contract while the API PR is open.
+3. **Contract changes during work:** update the issue and both PRs.
+4. **Root bump:** once both PRs are merged, move both submodule pointers together in one root PR. A release tag or deployment happens only when both sides are merged and compatible.
 
 Contract changes (routes, cookies, roles, OIDC, i18n keys) follow [docs/system/contracts.md](../system/contracts.md) and must be stated in both PRs.
 

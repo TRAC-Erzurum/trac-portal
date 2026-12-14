@@ -1,6 +1,6 @@
 # Cross-repo contracts
 
-Rules that the API and UI must both follow. A change to any of these is a cross-repo change: plan it with the API first, then the UI (see [development-flow.md](../workflow/development-flow.md)).
+Rules that the API and UI must both follow. A change to any of these is a cross-repo change: write the contract in the root issue first; the API and UI PRs then proceed in parallel (see [development-flow.md](../workflow/development-flow.md)).
 
 ## Routes and proxy
 
