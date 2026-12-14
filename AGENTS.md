@@ -32,14 +32,14 @@ Issues live **only** in the root repo. PRs live in the repo where the change is.
 
 ## 3. Workflow
 
-Full flow, branch naming, commit style, and cross-repo order: [docs/workflow/development-flow.md](docs/workflow/development-flow.md).
+Full flow, branch naming, commit style, and cross-repo flow: [docs/workflow/development-flow.md](docs/workflow/development-flow.md).
 
 Short version:
 1. Issue in the root repo (use the `task` issue template for agent-workable tasks).
 2. Branch `<type>/<short-slug>` in the affected submodule (or the root for root-only changes).
 3. PR to the submodule `main`; review and merge.
 4. Root PR bumping the submodule pointer.
-5. Cross-repo features: API first, then UI, then the root bump.
+5. Cross-repo features: write the contract in the root issue, then develop the API and UI PRs in parallel (merge order is free), then one root bump for both.
 6. Versions/tags `v0.x.y` trigger image builds in submodule CI. Deployment is manual, done by product owners.
 
 Fill task briefs using [docs/workflow/task-brief-template.md](docs/workflow/task-brief-template.md).
@@ -82,6 +82,7 @@ Root-specific:
 
 ## 7. Recorded decisions
 
+- **2026-12-14 — API and UI proceed in parallel.** The "API first, then UI" order was dropped because it slowed delivery. The contract written in the root issue keeps both sides aligned; API and UI PRs may be developed and merged in any order, and the root bump and any release happen only once both are merged and compatible.
 - **2026-11-21 — Agent docs are tool-agnostic.** `AGENTS.md` and plain Markdown are the canonical agent docs. Tool-specific rule files were removed; only a one-line `CLAUDE.md` shim (`@AGENTS.md`) is allowed.
 - **2026-11-21 — Tests are minimal.** Tests are added only with a solid justification (see the testing policy). E2E tests and new test infrastructure need owner approval.
 - **2026-11-21 — Agent docs are English; human docs are Turkish.** `AGENTS.md`, `docs/system/`, `docs/workflow/`, and submodule agent docs are English. `README.md` and `docs/gelistirici.md` stay Turkish.
