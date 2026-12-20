@@ -116,6 +116,28 @@ Implementation decisions (orchestrator, recorded during implementation):
 - **(c)** D15 clarified: the DMR ID moves to the person only when the unlinked operator is deleted in the transfer.
 - **(d)** D4 clarified: a registration period starts the day after the latest closed period of another operator for that call sign (null if there is none). On registration reject, a duplicate unlinked operator with the same call sign is merged into the rejected operator before it is unlinked.
 
+## Çevrim station call sign, logbook and contests (#157)
+
+Rules: the "Decisions" comment of root issue #157 is the source of truth. All times are UTC.
+
+### Çevrim station call sign
+- Nets and net schedulers carry `callSign: string | null` on every response. Create and update accept `branchCallSignId` (stores that call sign's text) or `callSign` (manual, stored upper-case, `branchCallSignId = null`).
+- `400 error.netCallSignRequired`: create without either field, or starting a net whose `callSign` is null.
+- `400 error.netCallSignLocked`: changing the call sign of a started net that already has one (resending the same value is allowed).
+
+### Logbook (`/api/logbook`, logged-in operator, owner only)
+- `GET /api/logbook`, `POST /api/logbook`, `PATCH /api/logbook/:id`, `DELETE /api/logbook/:id`, `POST /api/logbook/import` (ADIF, at most 1000 records).
+- Entries are blind-matched (plain call signs, ±30 min, band, mode group). Confirmed and çevrim-verified entries are locked: `error.logbookEntryLocked`.
+- Error keys: `error.logbookBandRequired`, `error.logbookDuplicate`, `error.logbookEntryLocked`, `error.logbookFutureQso`, `error.logbookImportTooLarge`, `error.logbookInvalidMode`, `error.logbookSelfQso`, `error.logbookStationMismatch`.
+- The çevrim's own operator's attendee row is not a QSO (it still counts for çevrim participation).
+
+### Contests
+- Read (any logged-in user): `GET /api/contests` (items carry `currentPeriodKey`, `currentPeriodStatus`, `currentPeriodStart`, `currentPeriodEnd`), `GET /api/contests/:id`, `GET /api/contests/:id/periods/:periodKey/standings`, `GET /api/contests/:id/periods/:periodKey/participants/:operatorId`.
+- Manage (`BranchAdminGuard`): `POST /api/branches/:branchId/contests`, `PATCH /api/branches/:branchId/contests/:id`, `POST /api/branches/:branchId/contests/:id/cancel`, `DELETE /api/branches/:branchId/contests/:id`.
+- Awards: `GET /api/operator/:id/contest-awards` → `{ id, contestId, contestName, periodKey, type, rank, score, serial, issuedAt, canDownload }[]`; `GET /api/contest-awards/:id/certificate` (PDF).
+- Finalized periods serve snapshotted standings and breakdowns.
+- Error keys: `error.contestLocked`, `error.contestNoResultRule`, `error.contestStartInPast`, `error.contestStartNotAligned`, `error.certificateTemplateUsedByContest`, `error.operatorHasAwards`, `error.branchHasContests`.
+
 ## Internationalization
 
 - Turkish is the primary UI language; English is supported.
