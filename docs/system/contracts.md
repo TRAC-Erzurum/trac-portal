@@ -145,5 +145,8 @@ Rules: the "Decisions" comment of root issue #157 is the source of truth. All ti
 
 ## Versioning
 
-- The API receives `APP_VERSION` and the UI receives `UI_VERSION` at runtime, derived from `API_TAG` and `UI_TAG` in the root compose file.
+- The submodule CI writes the release version into the images on a `v*` tag. `API_TAG` and `UI_TAG` in the root compose file only select the image.
+- API: `APP_VERSION` is set in the image and returned as `version` by `/api/health`.
+- UI: the image contains `/version.json`, which the UI reads. `uiVersion` in the health response is optional and only a fallback.
+- Images built from `main` report `pre-release`.
 - Image tags follow `v0.x.y`. Root PRs record the submodule commits being promoted.

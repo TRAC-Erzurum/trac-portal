@@ -8,8 +8,8 @@ Submodule-specific variables are documented in each submodule's own docs.
 
 | Variable | Meaning |
 |----------|---------|
-| `API_TAG` | GHCR tag of the API image. Also passed to the API as `APP_VERSION`. |
-| `UI_TAG` | GHCR tag of the UI image. Also passed to the API as `UI_VERSION`. |
+| `API_TAG` | GHCR tag of the API image. Only selects the image. |
+| `UI_TAG` | GHCR tag of the UI image. Only selects the image. |
 
 ## General
 
@@ -70,6 +70,6 @@ Submodule-specific variables are documented in each submodule's own docs.
 ## Notes
 
 - `.env.example` is the list of names developers copy; it has no real values and must stay that way.
-- `.env.example` does not list `APP_VERSION`, `UI_VERSION`, or `PUBLIC_API_ORIGIN`; compose derives them.
+- `.env.example` does not list `PUBLIC_API_ORIGIN`; compose derives it.
 - Compose passes the full API set to `api` and only `DOMAIN` to `ui`.
 - A new variable needs: `.env.example` entry (name only), compose entry if the container needs it, and an entry in this file.
