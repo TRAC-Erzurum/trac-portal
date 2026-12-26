@@ -19,6 +19,9 @@
 - [ ] Changes to `docker-compose.yml` or `update.sh` reviewed by an owner
 - [ ] No secrets or `.env` values in the diff
 
+## Wiki
+<!-- Affected wiki pages and draft text for user-visible or permission changes, or "none". -->
+
 ## Related issue
 <!-- Closes #<number> or Refs #<number> -->
 

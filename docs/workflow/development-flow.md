@@ -14,10 +14,10 @@ How work moves from an idea to production in the TRAC Portal program.
 1. **Issue in the root repo.** Describe the goal and acceptance criteria. For agent-workable tasks, use the `task` issue template, which lists the affected repos.
 2. **Branch in the affected submodule.** Name it `<type>/<short-slug>`, for example `feat/observation-share-menu` or `fix/login-redirect`. `<type>` is a conventional-commit type.
 3. **Implement and verify.** Run the repo's `verify` command (see the root `AGENTS.md`, section 4). Follow the repo's own `AGENTS.md`.
-4. **PR to the submodule `main`.** The PR body states what changed, the verify result, and the root issue it closes or relates to. Follow the testing policy: a new test needs one sentence of justification in the PR.
+4. **PR to the submodule `main`.** The PR body states what changed, the verify result, and the root issue it closes or relates to. Follow the testing policy: a new test needs one sentence of justification in the PR. A change to user-visible behaviour or permissions needs a "Wiki" section ([wiki.md](wiki.md)).
 5. **Review and merge.** Merge is done by a human reviewer after review and green CI. Do not merge only because CI is green.
 6. **Root bump PR.** After the submodule PR merges, open a root PR that moves the submodule pointer to the merged commit. Title: `chore: move <submodule> to <what changed> (#<root issue>)`. The root PR template lists the included submodule PRs.
-7. **Release tag, when needed.** Tags `v0.x.y` in a submodule trigger the GHCR image build. Root `.env` tags (`UI_TAG`, `API_TAG`) select images for deployment.
+7. **Release tag, when needed.** Tags `v0.x.y` in a submodule trigger the GHCR image build. Root `.env` tags (`UI_TAG`, `API_TAG`) select images for deployment. Whoever cuts the tag must update the wiki ([docs/workflow/wiki.md](wiki.md)) before reporting the release done.
 8. **Deployment.** Performed manually by product owners after a final test on the server. Agents and contributors do not deploy.
 
 ## Cross-repo features
