@@ -41,6 +41,7 @@ Short version:
 4. Root PR bumping the submodule pointer.
 5. Cross-repo features: write the contract in the root issue, then develop the API and UI PRs in parallel (merge order is free), then one root bump for both.
 6. Versions/tags `v0.x.y` trigger image builds in submodule CI. Deployment is manual, done by product owners.
+7. User wiki: PRs that change user-visible behaviour or permissions carry a "Wiki" section, and whoever cuts a release tag updates the wiki before reporting the release done ([docs/workflow/wiki.md](docs/workflow/wiki.md)).
 
 Fill task briefs using [docs/workflow/task-brief-template.md](docs/workflow/task-brief-template.md).
 
@@ -82,6 +83,7 @@ Root-specific:
 
 ## 7. Recorded decisions
 
+- **2026-12-26 — User wiki is kept with every release.** The GitHub Wiki describes the released version; agents update it as part of cutting a release tag.
 - **2026-12-14 — API and UI proceed in parallel.** The "API first, then UI" order was dropped because it slowed delivery. The contract written in the root issue keeps both sides aligned; API and UI PRs may be developed and merged in any order, and the root bump and any release happen only once both are merged and compatible.
 - **2026-11-21 — Agent docs are tool-agnostic.** `AGENTS.md` and plain Markdown are the canonical agent docs. Tool-specific rule files were removed; only a one-line `CLAUDE.md` shim (`@AGENTS.md`) is allowed.
 - **2026-11-21 — Tests are minimal.** Tests are added only with a solid justification (see the testing policy). E2E tests and new test infrastructure need owner approval.
@@ -102,4 +104,5 @@ Root-specific:
 - [docs/workflow/development-flow.md](docs/workflow/development-flow.md): issues, branches, PRs, versions.
 - [docs/workflow/task-brief-template.md](docs/workflow/task-brief-template.md): template for agent task briefs.
 - [docs/workflow/testing-policy.md](docs/workflow/testing-policy.md): testing policy with examples.
+- [docs/workflow/wiki.md](docs/workflow/wiki.md): user wiki rules and page structure.
 - [docs/gelistirici.md](docs/gelistirici.md): developer guide (Turkish).
