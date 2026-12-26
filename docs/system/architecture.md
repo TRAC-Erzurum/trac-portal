@@ -36,6 +36,14 @@ Defined in the root `docker-compose.yml`.
 
 Request path in production: browser → Traefik (TLS, `DOMAIN`) → `ui` nginx → `/api/*` and `/uploads/*` proxied to `api:8000` → PostgreSQL over `data`.
 
+## Client IP and proxy hops
+
+Production traffic reaches the API through three proxy hops: Cloudflare → Traefik → UI nginx → API. Cloudflare's ranges are trusted by Traefik on the server (outside this repo), so Traefik keeps Cloudflare's `X-Forwarded-For` and appends its own address. nginx appends Traefik's address and is the API's socket peer.
+
+- The API sets Express `trust proxy` to exactly `3`, the number of hops above (issue #199, D206).
+- The client IP is read only from `req.ip`. Do not read `CF-Connecting-IP`, `X-Real-IP`, or the leftmost `X-Forwarded-For` entry; a client can set those.
+- The number must change if a proxy is added to or removed from the path. Too few hops makes every visitor appear as a proxy address (which also collapses per-IP throttling and the audit IP). Too many lets a client choose its own IP.
+
 ## Images and versions
 
 - Images come from GHCR. Tags `v0.x.y` trigger image builds in each submodule's CI.

@@ -138,6 +138,73 @@ Rules: the "Decisions" comment of root issue #157 is the source of truth. All ti
 - Finalized periods serve snapshotted standings and breakdowns.
 - Error keys: `error.contestLocked`, `error.contestNoResultRule`, `error.contestStartInPast`, `error.contestStartNotAligned`, `error.certificateTemplateUsedByContest`, `error.operatorHasAwards`, `error.branchHasContests`.
 
+## Audit log
+
+Source of truth: issue [TRAC-Erzurum/trac-portal#199](https://github.com/TRAC-Erzurum/trac-portal/issues/199) (D199–D206). The audit log records state-changing actions by logged-in users, plus sign-in and account actions. It is separate from the `activities` feed.
+
+- **Access:** every `/api/audit-logs` route is `SUPER_ADMIN` only (`@Roles(GlobalRole.SUPER_ADMIN)`). Other roles get 403.
+- **No update or delete.** No endpoint, including for super admins, edits or removes a record. Records leave only through retention.
+- **No bodies, no query strings.** A row never stores a request body, response body or query string. There is no before/after diff. The identifier submitted at sign-in (email or call sign) is never stored; only a resolved account is.
+
+Record fields (`audit_logs`, one row per recorded action):
+
+- `id` (uuid), `createdAt`.
+- `actorUserId` (uuid, null after the user is deleted), `actorCallSign`, `actorName` (snapshot at the time of the action), `actorRole` (effective role at the time, nullable).
+- `action`: action key. Derived as `<controller>.<handler>` unless the handler overrides it. The auth and sign-in keys are fixed: `auth.login`, `auth.register`, `auth.googleLogin`, `auth.ssoRegister`, `auth.googleLinkWithPassword`, `auth.googleLinkWithNewPassword`, `auth.logout`, `auth.passwordResetRequest`, `oidc.consentApprove`, `oidc.consentDeny`, `oidc.silentSignIn`. The UI labels live under `auditLog.actions.<key>`.
+- `method`, `route`: HTTP method and the route pattern (e.g. `/api/net/:netId/attendee`), never the filled-in URL.
+- `target` (jsonb): route params plus identifiers the handler adds. Identifiers only, never free text or personal data. `{}` when none.
+- `statusCode`, `success` (`statusCode < 400` unless the handler sets it).
+- `ip` (client IP, see [architecture.md](architecture.md)), `userAgent` (cut to 512 characters). Both nullable.
+
+Routes (all `SUPER_ADMIN` only):
+
+- `GET /api/audit-logs` returns records newest first (`createdAt DESC, id DESC`).
+
+  Query parameters (all optional, combinable):
+
+  | Param | Format |
+  |---|---|
+  | `actorUserId` | uuid |
+  | `action` | action key; repeat for several: `action=auth.login&action=net.create` |
+  | `from`, `to` | `YYYY-MM-DD`, calendar days in `Europe/Istanbul`, both inclusive |
+  | `success` | `true` or `false` |
+  | `cursor` | opaque string from the previous response's `nextCursor` |
+  | `limit` | default 50, max 100 |
+
+  Response:
+
+  ```json
+  {
+    "items": [
+      {
+        "id": "uuid",
+        "createdAt": "ISO-8601",
+        "actor": { "userId": "uuid|null", "callSign": "string|null", "name": "string|null", "role": "string|null" },
+        "action": "string",
+        "method": "POST",
+        "route": "/api/net/:netId/attendee",
+        "target": {},
+        "statusCode": 201,
+        "success": true,
+        "ip": "string|null",
+        "userAgent": "string|null"
+      }
+    ],
+    "nextCursor": "string|null"
+  }
+  ```
+
+  Cursor rules:
+  - `nextCursor` is `null` on the last page.
+  - The cursor encodes the last row's `createdAt` and `id` (opaque, e.g. base64url). Clients must not parse or build it.
+  - The next page continues strictly after that pair, so rows sharing a `createdAt` are neither skipped nor repeated.
+
+- `GET /api/audit-logs/actions` returns `string[]`: the distinct action keys in the table, sorted.
+- `GET /api/audit-logs/settings` returns `{ "retentionDays": number }`.
+- `PUT /api/audit-logs/settings` takes body `{ "retentionDays": number }`, an integer from 30 to 730. Any other value returns 400. Returns the saved `{ "retentionDays": number }`. Its action key is `auditLog.updateSettings`.
+
+Retention: `retentionDays` defaults to 180. A daily job (`Europe/Istanbul`, night) deletes records older than the setting. Shortening the period deletes older records at the next run, and this cannot be undone. The setting change itself is recorded.
+
 ## Internationalization
 
 - Turkish is the primary UI language; English is supported.
