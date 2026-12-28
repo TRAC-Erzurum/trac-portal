@@ -207,12 +207,12 @@ Retention: `retentionDays` defaults to 180. A daily job (`Europe/Istanbul`, nigh
 
 ## APRS
 
-Source of truth: issue [TRAC-Erzurum/trac-portal#211](https://github.com/TRAC-Erzurum/trac-portal/issues/211) (D237–D254), phase 1 of #209. Positions are read live from APRS-IS (see [architecture.md](architecture.md)).
+Source of truth: issue [TRAC-Erzurum/trac-portal#211](https://github.com/TRAC-Erzurum/trac-portal/issues/211) (D237–D254), phase 1 of #209; the map routes come from [#214](https://github.com/TRAC-Erzurum/trac-portal/issues/214). Positions are read live from APRS-IS (see [architecture.md](architecture.md)).
 
 - **Base path:** `/api/aprs`. The paths in the table below are relative to it.
-- **Eligible:** `@Roles(BranchRole.VOLUNTEER)` (volunteer or above) plus a verified current call sign: the caller's `operators.callSign` with `callSignVerified = true`. APRS uses only that call sign. Below volunteer the answer is 403 `error.forbiddenDescription`.
+- **Eligible** (`/me` routes): `@Roles(BranchRole.VOLUNTEER)` (volunteer or above) plus a verified current call sign: the caller's `operators.callSign` with `callSignVerified = true`. APRS uses only that call sign. Below volunteer the answer is 403 `error.forbiddenDescription`.
 - **Own data only:** `/me` routes act only on the caller's data. An unknown device, or another user's device, returns 404 `error.notFound`.
-- **No positions:** no endpoint returns stored positions in this phase. Public responses and other users' responses contain no APRS data.
+- **Positions** are returned only by the map routes (`/stations`, see below). Public responses contain no APRS data.
 - **Logged-in users who are not eligible** can still call `DELETE /me/consent`, so they can close APRS.
 
 | Route | Access | Body | Response |
@@ -274,6 +274,60 @@ Errors (`error.aprs*`):
 | `error.aprsEquipmentNotOwned` | 403 | The equipment is not the caller's |
 | `error.aprsEquipmentAlreadyPaired` | 409 | The equipment is already paired with another device of the caller |
 | `error.aprsNoEquipmentStatus` | 400 | No equipment status is defined, so `newEquipment` cannot be created |
+
+### Map stations and tracks
+
+`/stations` routes need a session and a verified current call sign, any role. The API enforces every rule; the UI only hides.
+
+`GET /api/auth/check` returns `callSignVerified: boolean` in `user.operator`. The UI uses it to offer the APRS layer without calling an APRS route.
+
+| Route | Query | Response |
+|---|---|---|
+| `GET /stations` | | `{ stations: Station[], ownOlder: Station[] }` |
+| `GET /stations/:callSign/track` | `range=24h\|7d\|30d\|90d` (default `24h`), `since?` (ISO time) | `{ callSign, points: Point[] }` |
+
+```ts
+Station = {
+  callSign: string,        // with SSID; bare for SSID 0
+  baseCallSign: string,
+  own: boolean,
+  latitude: number, longitude: number,
+  positionAt: string,      // time of this position
+  lastHeardAt: string,
+  speedKmh: number | null,
+  symbol: { table: string, code: string } | null,
+  device: { class: string | null, vendor: string | null, model: string | null } | null
+}
+Point = { latitude: number, longitude: number, at: string,
+          gapBefore: boolean }   // oldest first
+```
+
+Visibility:
+- A station is visible when its owner has an APRS consent, a linked operator with a verified call sign and volunteer role or above, and no personal station row (`ownerOperatorId` set, active or not) has that `stationCallSign`.
+- Only positions whose `callSign` equals the station's current call sign with SSID are returned. History from an earlier call sign is not shown under the new one.
+- Hidden stations are never returned, including to their owner.
+- Responses carry only the fields above: never `raw`, `userId`, e-mail, packet comment, `viaRf` or path data. Positions are not logged.
+
+Windows:
+- `stations`: visible stations with a stored position in the last 24 hours. Drawn on the map.
+- `ownOlder`: the caller's visible stations with no stored position in the last 24 hours but one within 90 days (decided by stored positions, not `lastHeardAt`). Used by search only.
+- The marker is the newest stored position; the age shown comes from `lastHeardAt`.
+- Others' tracks cover at most 24 hours. The caller's own stations allow every `range`, up to 90 days.
+
+Tracks:
+- `:callSign` is one station, matched case-insensitively; a bare call sign means SSID 0.
+- `since` returns only points newer than it, still within `range`.
+- `gapBefore` is `true` when the stored points had a gap of more than 30 minutes since the previous returned point (for the first point after `since`, since that time). It is computed before thinning. The client breaks the line there, not by comparing `at`.
+- A visible station with no points in the range returns an empty list.
+- `24h` is never thinned. `7d`, `30d` and `90d` return at most 5000 points per station: above that, points are grouped into time buckets aligned to the Unix epoch and the newest point of each bucket is returned, with the smallest width of 1, 2, 5, 10, 15 or 30 minutes that gives at most 5000 non-empty buckets. If thinning drops a point with `gapBefore`, the kept point of that bucket carries it.
+
+| Error | Status | When |
+|---|---|---|
+| (session) | 401 | Not logged in |
+| `error.aprsCallSignUnverified` | 403 | The caller has no verified current call sign |
+| `error.forbiddenDescription` | 403 | A range other than `24h` for another user's station. A guest without a call sign also gets this from the global guard |
+| `error.notFound` | 404 | Unknown or hidden station |
+| `error.invalidData` | 400 | Invalid `range` or `since` |
 
 UI routes:
 - `/account?tab=aprs`: the APRS tab. Only eligible users see it.
