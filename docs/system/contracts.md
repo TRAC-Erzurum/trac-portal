@@ -205,6 +205,80 @@ Routes (all `SUPER_ADMIN` only):
 
 Retention: `retentionDays` defaults to 180. A daily job (`Europe/Istanbul`, night) deletes records older than the setting. Shortening the period deletes older records at the next run, and this cannot be undone. The setting change itself is recorded.
 
+## APRS
+
+Source of truth: issue [TRAC-Erzurum/trac-portal#211](https://github.com/TRAC-Erzurum/trac-portal/issues/211) (D237–D253), phase 1 of #209. Positions are read live from APRS-IS (see [architecture.md](architecture.md)).
+
+- **Base path:** `/api/aprs`. The paths in the table below are relative to it.
+- **Eligible:** `@Roles(BranchRole.VOLUNTEER)` (volunteer or above) plus a verified current call sign: the caller's `operators.callSign` with `callSignVerified = true`. APRS uses only that call sign.
+- **Own data only:** `/me` routes act only on the caller's data. An unknown device, or another user's device, returns 404 `error.notFound`.
+- **No positions:** no endpoint returns stored positions in this phase. Public responses and other users' responses contain no APRS data.
+- **Logged-in users who are not eligible** can still call `DELETE /me/consent`, so they can close APRS.
+
+| Route | Access | Body | Response |
+|---|---|---|---|
+| `GET /me` | eligible | | `Me` |
+| `PUT /me/consent` | eligible | `{ accept: true }` | `Me` |
+| `DELETE /me/consent` | logged in | | 204 |
+| `GET /me/equipment` | eligible | | `{ equipment: EquipmentRef[], categories: { id, name }[] }` |
+| `POST /me/devices` | eligible | `{ ssid, label?, equipmentId?, newEquipment?: { categoryId, label? } }` | 201 `Device` |
+| `PATCH /me/devices/:id` | eligible | `{ label?: string \| null, equipmentId?: string \| null }` | `Device` |
+| `DELETE /me/devices/:id` | eligible | | 204 |
+| `GET /settings` | super admin | | `Settings` |
+| `PUT /settings` | super admin | `{ loginCallSign: string \| null, loginSsid: string \| null }` | `Settings` |
+
+```ts
+Me = { callSign: string, consentAcceptedAt: string | null,
+       connectionState: 'connected' | 'disconnected' | null, devices: Device[] }
+Device = { id, ssid, callSign /* with SSID */, label: string | null,
+           equipment: EquipmentRef | null, lastHeardAt: string | null,
+           lastGridSquare: string | null,
+           lastSymbol: { table, code } | null,
+           lastDevice: { class, vendor, model } | null, createdAt }
+EquipmentRef = { id, label: string | null, categoryName: string }
+Settings = { loginCallSign: string | null, loginSsid: string | null, configured: boolean,
+             connections: { loginId, connected, connectedSince: string | null,
+                            lastLineAt: string | null, userCount }[] }
+```
+
+Rules:
+- `connectionState` is `null` when the login is not configured or the caller has not consented. `connected` and `disconnected` describe the APRS-IS connection.
+- A device can be created before it is heard. `lastHeardAt` and the other `last*` fields are `null` until it is.
+- `GET /me/equipment` returns the caller's unpaired, operator-owned equipment, and the categories that have no required properties.
+- `label` is at most 100 characters. `equipmentId` and `newEquipment` cannot be sent together.
+- The SSID cannot be changed after creation. `PATCH` takes only `label` and `equipmentId`.
+- SSID is 1–2 letters or digits, upper-cased. `0` means the bare call sign. The call sign plus SSID is at most 9 characters.
+- The login call sign is 3–6 letters or digits, upper-cased. An empty SSID is stored as `0`. Setting both to `null` clears the setting.
+- Invalid input returns 400 `error.invalidData`.
+
+Pairing:
+- One device pairs with at most one piece of equipment. Pairing is optional, and any equipment category is allowed.
+- Only equipment with `ownerType=operator` and the caller's `operatorId` can be paired. If ownership no longer matches, `equipment` is returned as `null`. A new pairing by the owner clears the stale one.
+- Deleting equipment keeps the device and its history. Deleting a device keeps the equipment.
+- `newEquipment` creates equipment owned by the caller's operator, with quantity 1, in the same transaction as the device. Its status is the active status with `isDefault=true`. If there is none, the active status with the lowest `sortOrder` (then by name). If there is none at all, the request fails with `error.aprsNoEquipmentStatus`.
+
+Deletion:
+- `DELETE /me/consent` deletes the consent, all devices, pairings and positions. Equipment stays. Opening APRS again starts from nothing.
+- `DELETE /me/devices/:id` deletes the device and its positions. Equipment stays. The same SSID is added again if it is heard again.
+
+Errors (`error.aprs*`):
+
+| Error | Status | Meaning |
+|---|---|---|
+| `error.aprsCallSignUnverified` | 403 | The caller has no verified current call sign |
+| `error.aprsConsentRequired` | 400 | APRS must be turned on first |
+| `error.aprsDeviceExists` | 409 | The SSID is already a device of the caller |
+| `error.aprsEquipmentNotOwned` | 403 | The equipment is not the caller's |
+| `error.aprsEquipmentAlreadyPaired` | 409 | The equipment is already paired with another device |
+| `error.aprsNoEquipmentStatus` | 400 | No equipment status is defined, so `newEquipment` cannot be created |
+
+UI routes:
+- `/account?tab=aprs`: the APRS tab. Only eligible users see it.
+- `/admin/aprs`: super admins set the login call sign and SSID and see the connection status. While the login call sign is empty, super admins see an "APRS not set" button that leads here. Other users are told nothing.
+- `/licenses`: public (`requiresAuth: false`). It lists the bundled libraries with their license texts and the hand-written entries.
+
+i18n: the namespace is `aprs.*`, and the errors are `error.aprs*`. Both go in `tr.json` and `en.json`.
+
 ## Internationalization
 
 - Turkish is the primary UI language; English is supported.
