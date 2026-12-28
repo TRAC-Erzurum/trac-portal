@@ -282,6 +282,116 @@ UI routes:
 
 i18n: the namespace is `aprs.*`, and the errors are `error.aprs*`. Both go in `tr.json` and `en.json`.
 
+## Personal stations (iGate/digipeater)
+
+Source of truth: issue [TRAC-Erzurum/trac-portal#210](https://github.com/TRAC-Erzurum/trac-portal/issues/210). A volunteer or above registers their own equipment as an iGate and/or digipeater. It is a communication channel without a branch and appears on the public map.
+
+### Data
+
+`branch_communication_channels` holds both branch channels and personal stations.
+
+| Column | Meaning |
+|---|---|
+| `branchId` | nullable; null for a personal station |
+| `equipmentId` | uuid, nullable, unique, FK `equipment`, `ON DELETE CASCADE` |
+| `ownerOperatorId` | uuid, nullable, FK `operators`, `ON DELETE CASCADE` |
+| `stationCallSign` | varchar, nullable, unique when set; the full call sign with SSID |
+
+- Exactly one of `branchId` and `ownerOperatorId` is set. A row with `ownerOperatorId` also has `equipmentId` and `stationCallSign`.
+- A personal station has `type=aprs` and `aprsFrequency=144.8`. `aprsIgateMode` is null when it is not an iGate, `aprsPath` is null when it is not a digipeater.
+- SSID is `"0"` to `"15"`; `0` means the bare call sign. There is no SSID column. The call sign with SSID is at most 9 characters.
+- The base call sign is the owner's verified call sign at creation. Later edits and call sign renewals keep it.
+
+### Equipment routes
+
+`POST /api/equipment` and `PATCH /api/equipment/:id` accept `station`. Equipment and station are saved in one transaction.
+
+```ts
+station?: StationInput | null   // PATCH: omitted = unchanged, null = delete
+
+StationInput = {
+  ssid: string,                 // "0".."15"
+  isIgate: boolean,
+  igateMode?: 'rx_only' | 'tx_rx',   // required when isIgate
+  isDigipeater: boolean,
+  aprsPath?: string,            // at most 100 characters
+  latitude: number, longitude: number,
+  country?: string, city?: string, district?: string,
+  publicConsent?: true          // required when the station is created
+}
+```
+
+At least one of `isIgate` and `isDigipeater` must be true.
+
+`GET /api/equipment/:id`, `GET /api/equipment/operator/:operatorId`, `POST /api/equipment` and `PATCH /api/equipment/:id` return `station` on each item. The branch equipment lists do not.
+
+```ts
+station: null | {
+  channelId, stationCallSign, ssid, isIgate, igateMode, isDigipeater,
+  aprsPath, latitude, longitude, country, city, district, isActive
+}
+```
+
+A passive station is returned only to the owner and super admins.
+
+### Channel routes
+
+`GET /api/communication-channel` and `GET /api/communication-channel/:id` return a personal station in this shape only, for every viewer:
+
+```ts
+{
+  id, type: 'aprs', isPersonal: true, branchId: null,
+  stationCallSign, latitude, longitude, country, city, district,
+  aprsFrequency, aprsIsIgate, aprsIgateMode, aprsIsDigipeater, aprsPath, isActive,
+  // present only when true or allowed:
+  canActivate?: true, canDeactivate?: true,
+  equipmentId?: string, ownerOperatorId?: string   // owner and super admin
+}
+```
+
+- The shape is a whitelist. It never includes equipment photos, notes, label, owner name or the equipment relation. A new field needs a contract change.
+- `canActivate` and `canDeactivate` reflect permission only, not the current active state. The UI combines them with `isActive`.
+- Branch channels keep their shape, with `isPersonal: false` and without the three station columns.
+- `excludePersonal=true` on the list leaves out personal stations. The landing channel list uses it.
+- Search also matches `stationCallSign`; the name sort uses it as the second key.
+- `PATCH /api/communication-channel/:id/activate` and `/deactivate` work for stations and return the shape above.
+- `PATCH` and `DELETE /api/communication-channel/:id` reject stations: a station is managed through its equipment.
+- Branch channel routes never include stations. Çevrim and scheduler create/update reject personal channel ids.
+
+Passive visibility:
+- The list includes a passive station for its owner, and for super admins with `includeInactive=true`.
+- `GET /api/communication-channel/:id` returns 404 `error.communicationChannelNotFound` for a passive station to everyone except the owner and super admins.
+
+### Permissions
+
+| Action | Who |
+|---|---|
+| Add a station | Volunteer or above with a verified call sign, on own equipment |
+| Edit or remove a station | Owner, super admin |
+| Set passive | Owner, super admin, leaders of branches where the owner is an approved member |
+| Set active | Owner, super admin |
+| Delete the channel directly | Nobody |
+
+A station is deleted when it is removed in the equipment sheet, when its equipment is deleted, or when its operator is deleted or unlinked from the account.
+
+### Public visibility
+
+Anonymous visitors see an active station's call sign, exact position, type, APRS Path and iGate mode, plus the other whitelisted fields. This is a deliberate exception to the rule of no call signs on public pages, and it is **limited to personal stations**. Stations appear on the map page and in the channel list, not in the landing page channel list.
+
+### Errors
+
+| Error | Status | When |
+|---|---|---|
+| `error.invalidData` | 400 | Invalid station input, neither iGate nor digipeater, or call sign with SSID over 9 characters |
+| `error.stationConsentRequired` | 400 | Created without `publicConsent` |
+| `error.stationCallSignInUse` | 409 | Another station already uses this call sign and SSID |
+| `error.stationNotOwner` | 403 | Station on branch equipment, created by a non-owner, or changed by someone other than the owner or a super admin |
+| `error.aprsCallSignUnverified` | 403 | Created without a verified call sign |
+| `error.stationManagedByEquipment` | 400 | `PATCH` or `DELETE` on a station through the channel routes |
+| `error.netPersonalStationChannel` | 400 | Personal station sent to a çevrim or the scheduler |
+
+i18n: the new `station.*` and `error.*` keys go in `tr.json` and `en.json`.
+
 ## Internationalization
 
 - Turkish is the primary UI language; English is supported.
