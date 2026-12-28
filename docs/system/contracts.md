@@ -207,10 +207,10 @@ Retention: `retentionDays` defaults to 180. A daily job (`Europe/Istanbul`, nigh
 
 ## APRS
 
-Source of truth: issue [TRAC-Erzurum/trac-portal#211](https://github.com/TRAC-Erzurum/trac-portal/issues/211) (D237–D253), phase 1 of #209. Positions are read live from APRS-IS (see [architecture.md](architecture.md)).
+Source of truth: issue [TRAC-Erzurum/trac-portal#211](https://github.com/TRAC-Erzurum/trac-portal/issues/211) (D237–D254), phase 1 of #209. Positions are read live from APRS-IS (see [architecture.md](architecture.md)).
 
 - **Base path:** `/api/aprs`. The paths in the table below are relative to it.
-- **Eligible:** `@Roles(BranchRole.VOLUNTEER)` (volunteer or above) plus a verified current call sign: the caller's `operators.callSign` with `callSignVerified = true`. APRS uses only that call sign.
+- **Eligible:** `@Roles(BranchRole.VOLUNTEER)` (volunteer or above) plus a verified current call sign: the caller's `operators.callSign` with `callSignVerified = true`. APRS uses only that call sign. Below volunteer the answer is 403 `error.forbiddenDescription`.
 - **Own data only:** `/me` routes act only on the caller's data. An unknown device, or another user's device, returns 404 `error.notFound`.
 - **No positions:** no endpoint returns stored positions in this phase. Public responses and other users' responses contain no APRS data.
 - **Logged-in users who are not eligible** can still call `DELETE /me/consent`, so they can close APRS.
@@ -244,12 +244,15 @@ Settings = { loginCallSign: string | null, loginSsid: string | null, configured:
 Rules:
 - `connectionState` is `null` when the login is not configured or the caller has not consented. `connected` and `disconnected` describe the APRS-IS connection.
 - A device can be created before it is heard. `lastHeardAt` and the other `last*` fields are `null` until it is.
-- `GET /me/equipment` returns the caller's unpaired, operator-owned equipment, and the categories that have no required properties.
+- `GET /me/equipment` returns the caller's unpaired, operator-owned equipment, and the categories that have no required properties, own or inherited. `newEquipment.categoryId` must be one of those.
 - `label` is at most 100 characters. `equipmentId` and `newEquipment` cannot be sent together.
 - The SSID cannot be changed after creation. `PATCH` takes only `label` and `equipmentId`.
 - SSID is 1–2 letters or digits, upper-cased. `0` means the bare call sign. The call sign plus SSID is at most 9 characters.
 - The login call sign is 3–6 letters or digits, upper-cased. An empty SSID is stored as `0`. Setting both to `null` clears the setting.
-- Invalid input returns 400 `error.invalidData`.
+- A login SSID without a login call sign is invalid.
+- `PUT /me/consent` requires `accept` to be exactly `true`. Repeating it keeps the first `consentAcceptedAt`.
+- Invalid input returns 400 `error.invalidData`. Unknown body fields are ignored.
+- When a user's call sign changes, the consent, devices and positions stay as they are (D254). APRS uses the current call sign.
 
 Pairing:
 - One device pairs with at most one piece of equipment. Pairing is optional, and any equipment category is allowed.
@@ -269,13 +272,13 @@ Errors (`error.aprs*`):
 | `error.aprsConsentRequired` | 400 | APRS must be turned on first |
 | `error.aprsDeviceExists` | 409 | The SSID is already a device of the caller |
 | `error.aprsEquipmentNotOwned` | 403 | The equipment is not the caller's |
-| `error.aprsEquipmentAlreadyPaired` | 409 | The equipment is already paired with another device |
+| `error.aprsEquipmentAlreadyPaired` | 409 | The equipment is already paired with another device of the caller |
 | `error.aprsNoEquipmentStatus` | 400 | No equipment status is defined, so `newEquipment` cannot be created |
 
 UI routes:
 - `/account?tab=aprs`: the APRS tab. Only eligible users see it.
-- `/admin/aprs`: super admins set the login call sign and SSID and see the connection status. While the login call sign is empty, super admins see an "APRS not set" button that leads here. Other users are told nothing.
-- `/licenses`: public (`requiresAuth: false`). It lists the bundled libraries with their license texts and the hand-written entries.
+- `/admin/aprs`: super admins set the login call sign and SSID and see the connection status. While the login call sign is empty, super admins see an "APRS is not set up" button that leads here. Other users are told nothing.
+- `/licenses`: public (`requiresAuth: false`). It lists the bundled libraries (from the build's `licenses.json`) and fonts with their license texts, and the hand-written entries.
 
 i18n: the namespace is `aprs.*`, and the errors are `error.aprs*`. Both go in `tr.json` and `en.json`.
 

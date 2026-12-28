@@ -52,11 +52,11 @@ The API holds one outbound, receive-only TCP connection to the APRS-IS network. 
 - **When it runs:** only when a super admin has set the login call sign (and SSID) in `/admin/aprs`, and at least one eligible user has consented. Eligible here means a linked operator with a verified call sign who is volunteer or above. While the login call sign is empty, nothing connects, and users see no notice.
 - **Login line:** `user <CALL[-SSID]> pass -1 vers trac-portal 1.0 filter b/CALL1*/CALL2*`. `pass -1` makes the connection receive-only. The filter has one `CALL*` entry per consenting eligible user, whether or not they have devices.
 - **Extra connections:** a login line is at most 512 bytes, including CRLF. When the next entry does not fit, another connection opens with the same call and SSID `L1`, `L2`, and so on, skipping the configured SSID.
-- **Filter upkeep:** the filter is recomputed when a consent or the settings change (debounced 10 s), and every 5 minutes. Only connections whose login line changed reconnect. A user who stops being eligible is removed from the filter at the periodic recheck. Nothing is deleted: devices stay, and positions age out.
-- **Liveness:** reconnect after 90 s without any line, including `#` comments. Back off from 5 s to 5 min, with jitter.
+- **Filter upkeep:** the filter is recomputed at startup, when a consent or the settings change (debounced 10 s), and every 5 minutes. Only connections whose login line changed reconnect. A user who stops being eligible is removed from the filter at the periodic recheck. Nothing is deleted: devices stay, and positions age out.
+- **Liveness:** reconnect after 90 s without any line, including `#` comments. Back off from 5 s to 5 min, with jitter; the backoff resets once a connection has stayed up for 60 s.
 - **Accepted traffic:** a packet is stored only if its source is exactly `CALL` or `CALL-SSID` of a user in the filter. Everything else is dropped, including longer calls matched by the wildcard. Objects, items and third-party packets are ignored. The first packet from a new SSID creates its device. No device is created without a consent row.
 - **Storage:** at most one position per device every 30 s. If the device moved less than 25 m, at most one every 10 min. `lastHeardAt` updates on every accepted packet.
-- **Retention:** a daily cron deletes positions older than 90 days, and clears the `last*` fields of devices not heard for 90 days.
+- **Retention:** a daily cron (03:45 `Europe/Istanbul`) deletes positions older than 90 days, and clears the `last*` fields of devices not heard for 90 days.
 - **Logging:** raw packets and positions are not logged.
 
 ## Images and versions
